@@ -1,36 +1,86 @@
-# template ts browser
+# simple-pqc
+[![tests](https://img.shields.io/github/actions/workflow/status/substrate-system/simple-pqc/nodejs.yml?style=flat-square)](https://github.com/substrate-system/simple-pqc/actions/workflows/nodejs.yml)
+[![types](https://img.shields.io/npm/types/@substrate-system/simple-pqc?style=flat-square)](README.md)
+[![module](https://img.shields.io/badge/module-ESM%2FCJS-blue?style=flat-square)](README.md)
+[![semantic versioning](https://img.shields.io/badge/semver-2.0.0-blue?logo=semver&style=flat-square)](https://semver.org/)
+[![Common Changelog](https://nichoth.github.io/badge/common-changelog.svg)](./CHANGELOG.md)
+[![install size](https://flat.badgen.net/packagephobia/install/@substrate-system/simple-pqc)](https://packagephobia.com/result?p=@substrate-system/simple-pqc)
+[![gzip size](https://flat.badgen.net/bundlephobia/minzip/@substrate-system/simple-pqc)](https://bundlephobia.com/package/@substrate-system/simple-pqc)
+[![dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg?style=flat-square)](package.json)
+[![license](https://img.shields.io/badge/license-Big_Time-blue?style=flat-square)](LICENSE)
 
-A template for typescript *dependency* modules that run in a browser environment.
-Uses `tape-run` for tests in a browser. See [template-ts](https://github.com/nichoth/template-ts) for the same thing but targeting Node.
 
-## use
-1. Use the template button in github. Or clone this then
-`rm -rf .git && git init`. Then `npm i && npm init`.
+`<package description goes here>`
 
-2. Edit the source code in `src/index.ts`.
+[See a live demo](https://substrate-system.github.io/simple-pqc/)
 
-3. Delete either `.github/workflows/gh-pages-docs.yml` or `.github/workflows/gh-pages.yml`, depending on whether you want to deploy an example or docs to github pages.
+<details><summary><h2>Contents</h2></summary>
+<!-- toc -->
+</details>
 
-4. __Edit things__
-    * Use `./README.example.md` as a starter for docs:
-    ```sh
-    cp ./README.example.md ./README.md
-    ```
-    * edit the [build-example](https://github.com/nichoth/template-web-component/blob/c580636f1c912fe2633f7c2478f28b11729c9b80/package.json#L20) command in `package.json` so that it has the right
-    namespace for github pages
+## Install
 
-## featuring
+Installation instructions
 
-* compile the source to both ESM and CJS format, and put compiled files in `dist`.
-* ignore `dist` and `*.js` in git, but don't ignore them in npm. That way we
-  don't commit any compiled code to git, but it is available to consumers.
-* use npm's `prepublishOnly` hook to compile the code before publishing to npm.
-* use [exports](./package.json#L41) field in `package.json` to make sure the right format is used
-  by consumers.
-* `preversion` npm hook -- lint
-* `postversion` npm hook -- `git push --follow-tags && npm publish`
-* eslint -- `npm run lint`
-* tests run in a browser environment via `tape-run` -- see [`npm test`](./package.json#L12).
-  Includes `tap` testing tools -- [tapzero](https://github.com/bicycle-codes/tapzero)
-  and [tap-spec](https://www.npmjs.com/package/tap-spec)
-* CI via github actions
+```sh
+npm i -S @substrate-system/simple-pqc
+```
+
+## Example
+
+`usage instructions here`
+
+### JS
+```js
+import '@substrate-system/simple-pqc'
+```
+
+
+## Modules
+
+This exposes ESM and common JS via [package.json `exports` field](https://nodejs.org/api/packages.html#exports).
+
+### ESM
+```js
+import '@substrate-system/simple-pqc'
+```
+
+### Common JS
+```js
+require('@substrate-system/simple-pqc')
+```
+
+## CSS
+
+### Import CSS
+
+```js
+import '@substrate-system/simple-pqc/css'
+```
+
+Or minified:
+```js
+import '@substrate-system/simple-pqc/css/min'
+```
+
+### Customize CSS via some variables
+
+```css
+component-name {
+    --example: pink;
+}
+```
+
+### pre-built JS
+This package exposes minified JS files too. Copy them to a location that is
+accessible to your web server, then link to them in HTML.
+
+#### copy
+```sh
+cp ./node_modules/@substrate-system/simple-pqc/dist/index.min.js ./public
+```
+
+#### HTML
+```html
+<script type="module" src="./index.min.js"></script>
+```
