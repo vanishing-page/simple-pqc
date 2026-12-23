@@ -1,8 +1,8 @@
 {
   "name": "@vanishing.page/simple-pqc",
+  "type": "module",
   "version": "0.0.0",
   "description": "Post quantum cryptography, sigmplified",
-  "type": "module",
   "exports": {
     ".": {
       "import": "./dist/index.js",
@@ -30,13 +30,14 @@
   ],
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
-    "test": "npm run build && esbuild ./test/index.ts --bundle | tapout",
+    "test": "npm run build && esbuild ./test/index.ts --bundle | tapout --browser chrome",
+    "test:node": "esbuild ./test/node.ts --bundle --platform=node --format=esm --outfile=./test/node.bundle.js && node ./test/node.bundle.js",
     "build-cjs": "esbuild src/*.ts --format=cjs --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.cjs --sourcemap",
     "build-cjs:min": "esbuild src/*.ts --format=cjs --minify --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --out-extension:.js=.min.cjs --sourcemap",
     "build-esm": "esbuild src/*.ts --format=esm --metafile=dist/meta.json --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap && tsc --emitDeclarationOnly --project tsconfig.build.json --outDir dist",
     "build-esm:min": "esbuild ./src/*.ts --format=esm --keep-names --bundle --tsconfig=tsconfig.build.json --minify --out-extension:.js=.min.js --outdir=./dist --sourcemap",
     "build-example": "mkdir -p ./public && rm -rf ./public/* && VITE_DEBUG_MODE=staging vite --mode staging --base=\"/simple-pqc\" build",
-    "build-docs": "typedoc ./src/index.ts",
+    "build-docs": "typedoc ./src/hpke.ts",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && npm run build-cjs && npm run build-esm && npm run build-esm:min && npm run build-cjs:min",
     "start": "vite",
     "toc": "markdown-toc --maxdepth 3 -i README.md",
@@ -45,11 +46,20 @@
     "postversion": "git push --follow-tags && npm publish",
     "prepublishOnly": "npm run build"
   },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.1",
+    "uint8arrays": "^6.1.1"
+  },
   "devDependencies": {
+    "@hpke/core": "^1.10.1",
+    "@hpke/hybridkem-x-wing": "^0.7.1",
     "@preact/preset-vite": "^2.10.6",
+    "@preact/signals": "^2.12.0",
     "@substrate-system/debug": "^0.9.68",
+    "@substrate-system/redeye": "^0.1.13",
     "@substrate-system/tapout": "^0.1.1",
     "@substrate-system/tapzero": "^0.10.17",
+    "@vanishing.page/crypto-stream": "^0.1.5",
     "auto-changelog": "^2.7.0",
     "browserslist": "^4.29.6",
     "esbuild": "^0.28.2",

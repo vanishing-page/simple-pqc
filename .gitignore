@@ -5,7 +5,7 @@ test/*.js
 dist
 .env
 public
-docs
 .agents
 .claude
 WIP.md
+.scratch/**/logs
