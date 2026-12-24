@@ -31,9 +31,9 @@ function fail (err:unknown):void {
     })
 }
 
-async function handleGenerate ():Promise<void> {
+function handleGenerate ():void {
     try {
-        const created = await create()
+        const created = create()
         // Keep the encrypted message. The new keypair cannot open it,
         // and trying to is part of the demo.
         batch(() => {
