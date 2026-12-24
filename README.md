@@ -10,12 +10,12 @@
 [![license](https://img.shields.io/badge/license-Big_Time-blue?style=flat-square)](LICENSE)
 
 
-Simple post-quantum cryptography for browsers and Node. Encrypt a
-message, or a symmetric key, to someone's public key.
+Simple post-quantum cryptography for browsers and Node. Encrypt content to
+a recipient's public key.
 
 This is [HPKE](https://www.rfc-editor.org/rfc/rfc9180) with a PQ / traditional
 hybrid KEM. This uses X-Wing (also called MLKEM768-X25519, `0x647A`),
-HKDF-SHA256, and AES-256-GCM in base mode. It follows
+`HKDF-SHA256`, and `AES-256-GCM` in base mode. It follows
 [draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/).
 
 Read [the notes](#note) and [prerequisites](#prerequisites) before you use it.
@@ -25,8 +25,9 @@ Read [the notes](#note) and [prerequisites](#prerequisites) before you use it.
 <!-- toc -->
 
 - [Install](#install)
-- [Example](#example)
+- [Examples](#examples)
   * [Wrap a key](#wrap-a-key)
+  * [Encrypt a Message](#encrypt-a-message)
 - [Prerequisites](#prerequisites)
 - [Note](#note)
 - [API](#api)
@@ -38,6 +39,10 @@ Read [the notes](#note) and [prerequisites](#prerequisites) before you use it.
   * [info](#info)
   * [keyId](#keyid)
   * [verifyKeyId](#verifykeyid)
+- [Types](#types)
+  * [Key types](#key-types)
+  * [Option types](#option-types)
+  * [Error types](#error-types)
 - [Key forms](#key-forms)
 - [Wire formats](#wire-formats)
 - [Errors](#errors)
@@ -56,9 +61,9 @@ Read [the notes](#note) and [prerequisites](#prerequisites) before you use it.
 npm i -S @vanishing.page/simple-pqc
 ```
 
-## Example
+## Examples
 
-The recipient makes a keypair once, and saves it somehow.
+The recipient has a persistent keypair.
 
 ```js
 import {
@@ -67,9 +72,10 @@ import {
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
+// the recipient
 const keypair = await create()
 
-// The sender only needs the public key
+// The sender only needs their public key
 const encrypted = await encrypt.asString(keypair.publicKey, 'hello')
 
 const text = await decrypt.fromString(keypair, encrypted)
@@ -78,8 +84,9 @@ const text = await decrypt.fromString(keypair, encrypted)
 
 ### Wrap a key
 
-Use `createAES` and `open` when you want an AES key to encrypt to
-yourself. `createAES` makes the key, and wraps it to the recipient.
+Use `createAES` to create a new encrypted AES (symmetrical) key,
+and use function `open` when you want to decrypt the key.
+Function `createAES` creates the key and wraps it to the given recipient.
 
 ```js
 import {
@@ -90,25 +97,52 @@ import {
 
 const keypair = await create()
 
-// The sender encrypts with `key`, and sends `wrapped`
+// `wrapped` key is decryptable by `keypair`
+// and `key` is the unencrypted key
 const { wrapped, key } = await createAES(keypair.publicKey)
 
-// The recipient gets the same key back
-const sameKey = await open(keypair, wrapped)
+// decrypt the same key
+const sameKey = await open(keypair, wrapped);
+
+(await keyId(key)) === (await keyId(sameKey))
+// => true
+```
+
+### Encrypt a Message
+
+```ts
+import {
+    create,
+    createAES,
+    encrypt,
+    decrypt
+} from '@vanishing.page/simple-pqc/hpke'
+
+const alice = await create()
+const bob = await create()
+
+const toAlice = await encrypt(alice, 'hello Alice')
+const toBob = await encrypt(bob, 'hello Bob')
+
+await decrypt.asString(bob, toBob)
+// => 'hello Bob'
+
+await decrypt.asString(alice, toAlice)
+// => 'hello Alice'
 ```
 
 ---
 
 ## Prerequisites
 
-Each recipient needs a keypair, which can be created with [create](#create)
-function. It is one X-Wing keypair. It includes an ML-KEM-768 keypair and an
-X25519 keypair. Both are derived from the same 32-byte seed,
-so there is no separate ML-KEM-768 secret to make or to store.
+Each recipient needs a keypair, which can be created with the [create](#create)
+function. It is one X-Wing keypair, which includes an `ML-KEM-768` keypair and
+an `X25519` keypair. Both are derived from the same 32-byte seed,
+so there is no separate `ML-KEM-768` secret to make or to store.
 
 A sender does not need a keypair, only the recipient's 1216-byte public key.
 This package does not store a secret key, and it does not have any provisions
-for transferring a public key to the sender.
+for transferring keys/ciphertexts.
 
 
 ---
@@ -116,8 +150,8 @@ for transferring a public key to the sender.
 ## Note
 
 - **The secret key is extractable bytes.** It is not a non-extractable
-  `CryptoKey`, so any code that can read it can copy it. You decide how
-  to store it.
+  `CryptoKey`, meaning it is legible. Any code that can read it can copy it.
+  You decide how to store it.
 - **There is no sender authentication.** A recipient cannot tell who
   encrypted a message. If that matters, sign the message.
 - **There is no forward secrecy.** A leaked secret key opens everything
@@ -193,16 +227,16 @@ order, with nothing between them:
 | Tag | 16 | The AES-GCM tag of the ciphertext. |
 
 The encapsulation and the sealed AES key together are the wrapped key. It
-has the same format as the `wrapped` value that [`.createAES`](#createaes) returns.
-If you slice those bytes out of a message and pass them to [open](#open),
-you get the AES key that encrypted the message.
+has the same format as the `wrapped` value that [`createAES`](#createaes)
+returns. If you slice those bytes out of a message and pass them to
+[open](#open), you get the AES key that encrypted the message.
 
-There are two keys -- both AES (symmetrical) -- one for encrypting the message,
-and one for wrapping the message key. Both are symmetric AES-GCM keys.
-The wrapping key is always 256 bits, regardless of what `size` is, and it is
-used once, to seal the AES message key. The wrapping key is never sent with the
-message; it is derived by the sender and the recipient. The sender derives
-it like this:
+There are two keys -- both AES-GCM (symmetrical) -- one for encrypting the message,
+and one for wrapping the message key. The wrapping key is always 256 bits,
+regardless of what the `size` parameter is, and it is used once, to seal
+the AES message key. The wrapping key is never sent with the message;
+it is derived by the sender and the recipient.
+The sender derives it like this:
 
 1. Encapsulate to the recipient's ML-KEM-768 public key. This gives the
    ML-KEM-768 ciphertext, and a first secret.
@@ -393,10 +427,10 @@ const keyBytes = await open.raw(keypair, wrapped)
 
 ### info
 
-`info` binds a wrapped key or an encrypted message to a context, such as
-the name of your app and what the message is for. It is not secret, and it
-is not sent. Opening fails unless it is given the same bytes. It must be a
-`Uint8Array`.
+The `info` parameter binds a wrapped key or an encrypted message to a context,
+such as the name of your app and what the message is for. It is not secret,
+and it is not sent. Opening fails unless it is given the same bytes.
+It must be a `Uint8Array`.
 
 ```js
 import {
@@ -449,6 +483,126 @@ await verifyKeyId(opened, id)
 // => true
 ```
 
+## Types
+
+```ts
+import type {
+    Keypair,
+    Recipient,
+    EncryptOptions
+} from '@vanishing.page/simple-pqc/hpke'
+```
+
+### Key types
+
+```ts
+interface Keypair {
+    publicKey:Uint8Array<ArrayBuffer>;
+    secretKey:Uint8Array<ArrayBuffer>;
+}
+
+interface EncodedPublicKey {
+    publicKey:string;
+    encoding?:SupportedEncodings;
+}
+
+type Recipient =
+    |Uint8Array
+    |{ publicKey:Uint8Array }
+    |EncodedPublicKey
+
+type Opener = Uint8Array|{ secretKey:Uint8Array }
+```
+
+| Type | What it is |
+| --- | --- |
+| `Keypair` | Returned by [create](#create). The public key is 1216 bytes, and the secret key is 32 bytes. |
+| `EncodedPublicKey` | A public key as a string. `encoding` defaults to `base64url`. |
+| `Recipient` | Who to encrypt to. It is the first argument of [encrypt](#encrypt) and [createAES](#createaes). |
+| `Opener` | Opens a message or a wrapped key. It is the first argument of [decrypt](#decrypt) and [open](#open). |
+
+[Key forms](#key-forms) describes each form of a `Recipient` and of an
+`Opener`.
+
+`SupportedEncodings` is from
+[uint8arrays](https://github.com/achingbrain/uint8arrays), and this
+package does not export it. It is the names of the encodings that
+`uint8arrays` knows, such as `base64url`, `base64` and `hex`.
+
+### Option types
+
+Each options argument has a named type. Every field is optional.
+
+| Type | Options for |
+| --- | --- |
+| `EncryptOptions` | [encrypt](#encrypt) |
+| `EncryptStringOptions` | [encrypt.asString](#encryptasstring) |
+| `DecryptOptions` | [decrypt](#decrypt) and [decrypt.asString](#decryptasstring) |
+| `FromStringOptions` | [decrypt.fromString](#decryptfromstring) |
+| `CreateAESOptions` | [createAES](#createaes) |
+| `OpenOptions` | [open](#open) |
+| `OpenRawOptions` | [open.raw](#openraw) |
+
+```ts
+interface EncryptOptions {
+    size?:128|256;  // the AES key size in bits, default 256
+    info?:Uint8Array;
+}
+
+interface EncryptStringOptions extends EncryptOptions {
+    encoding?:SupportedEncodings;  // default 'base64url'
+}
+
+interface DecryptOptions {
+    info?:Uint8Array;
+}
+
+interface FromStringOptions extends DecryptOptions {
+    buffer?:boolean;  // return bytes, not a string, default false
+}
+
+interface CreateAESOptions {
+    size?:128|256;  // the AES key size in bits, default 256
+    info?:Uint8Array;
+    extractable?:boolean;  // default false
+}
+
+interface OpenRawOptions {
+    info?:Uint8Array;
+}
+
+interface OpenOptions extends OpenRawOptions {
+    extractable?:boolean;  // default false
+}
+```
+
+See [info](#info) for what `info` does. `decrypt.fromString` reads
+`base64url` only, so keep the default `encoding` for a message that it
+will open.
+
+### Error types
+
+```ts
+type HpkeErrorCode =
+    |'ERR_INVALID_RECIPIENT_KEY'
+    |'ERR_INVALID_KEYPAIR'
+    |'ERR_MALFORMED_WRAPPED_KEY'
+    |'ERR_MALFORMED_MESSAGE'
+    |'ERR_INVALID_KEYSIZE'
+    |'ERR_INVALID_AES_KEY'
+    |'ERR_INVALID_ARGUMENT'
+    |'ERR_DECRYPT_FAILED'
+
+class HpkeError extends Error {
+    readonly name:'HpkeError';
+    readonly code:HpkeErrorCode;
+    constructor (code:HpkeErrorCode, message:string, options?:ErrorOptions)
+}
+```
+
+`HpkeError` is a class, so import it without `type` to use it with
+`instanceof`. [Errors](#errors) says what each code means.
+
 ## Key forms
 
 A `Recipient` is any of these:
@@ -463,8 +617,8 @@ An `Opener` is either of these:
 - The 32 bytes of a secret key
 - An object with those bytes as `secretKey`, such as a keypair
 
-No other field is read. The `Recipient`, `Opener` and `Keypair` types are
-exported.
+No other field is read. [Key types](#key-types) has the definitions of
+`Recipient`, `Opener` and `Keypair`.
 
 ```js
 import {
