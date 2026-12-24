@@ -39,8 +39,18 @@ The short random value a recipient's whole keypair is derived from, and
 the only form in which a secret key exists.
 _Avoid_: Expanded key, raw private key
 
+**Message key**:
+The symmetric key that encrypts the content of a message.
+_Avoid_: AES key, content key, data key
+
+**Wrapping key**:
+The symmetric key that encrypts a message key. The sender and the
+recipient each derive it, so it is never sent, and it is used for one
+message key only.
+_Avoid_: Key-encryption key, KEK, AEAD key, shared secret
+
 **Wrapped key**:
-A symmetric key encrypted to a recipient, which only that recipient's
+A message key encrypted to a recipient, which only that recipient's
 secret key can recover.
 _Avoid_: Encrypted key, enc
 

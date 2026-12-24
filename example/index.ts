@@ -3,10 +3,10 @@ import { html } from 'htm/preact'
 import { batch, computed, signal } from '@preact/signals'
 import { toString } from 'uint8arrays/to-string'
 import {
+    create,
     decrypt,
     encrypt,
     HpkeError,
-    keygen,
     type Keypair
 } from '../src/hpke.js'
 
@@ -33,7 +33,7 @@ function fail (err:unknown):void {
 
 async function handleGenerate ():Promise<void> {
     try {
-        const created = await keygen()
+        const created = await create()
         // Keep the encrypted message. The new keypair cannot open it,
         // and trying to is part of the demo.
         batch(() => {

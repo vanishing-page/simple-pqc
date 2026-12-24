@@ -4,7 +4,7 @@
 export type HpkeErrorCode =
     // The recipient is not a usable public key
     |'ERR_INVALID_RECIPIENT_KEY'
-    // The secret key, or a seed given to `keygen`, is not 32 bytes, or
+    // The secret key, or a seed given to `create`, is not 32 bytes, or
     // the keypair is an unknown form
     |'ERR_INVALID_KEYPAIR'
     // A wrapped key is too short to hold an encapsulation and a tag

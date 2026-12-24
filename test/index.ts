@@ -4,10 +4,10 @@ import { XWing } from '@hpke/hybridkem-x-wing'
 import { fromString, toString } from 'uint8arrays'
 import {
     create,
+    createAES,
     decrypt,
     encrypt,
     keyId,
-    keygen,
     open,
     HpkeError,
     verifyKeyId,
@@ -70,8 +70,8 @@ const SIMPLE_HPKE_KEY_IDS = [
     }
 ]
 
-test('keygen returns a public key and a secret key', async t => {
-    const keypair = await keygen()
+test('create returns a public key and a secret key', async t => {
+    const keypair = await create()
 
     t.ok(keypair.publicKey instanceof Uint8Array,
         'the public key is a Uint8Array')
@@ -81,27 +81,27 @@ test('keygen returns a public key and a secret key', async t => {
     t.equal(keypair.secretKey.length, 32, 'the secret key is 32 bytes')
 })
 
-test('keygen gives a different secret key each time', async t => {
-    const first = await keygen()
-    const second = await keygen()
+test('create gives a different secret key each time', async t => {
+    const first = await create()
+    const second = await create()
 
     t.notDeepEqual(first.secretKey, second.secretKey,
         'the secret keys are different')
 })
 
-test('keygen rebuilds the same keypair from a seed', async t => {
+test('create rebuilds the same keypair from a seed', async t => {
     const seed = new Uint8Array(32).map((_, i) => i)
-    const first = await keygen(seed)
-    const second = await keygen(seed)
+    const first = await create(seed)
+    const second = await create(seed)
 
     t.deepEqual(first.secretKey, seed, 'the secret key is the seed')
     t.deepEqual(first.publicKey, second.publicKey,
         'the same seed gives the same public key')
 })
 
-test('keygen rejects a seed that is not 32 bytes', async t => {
+test('create rejects a seed that is not 32 bytes', async t => {
     for (const length of [0, 31, 33, 64]) {
-        const err = await rejection(keygen(new Uint8Array(length)))
+        const err = await rejection(create(new Uint8Array(length)))
         t.ok(err instanceof HpkeError,
             `a ${length} byte seed rejects with an HpkeError`)
         t.equal((err as HpkeError).code, 'ERR_INVALID_KEYPAIR',
@@ -110,23 +110,23 @@ test('keygen rejects a seed that is not 32 bytes', async t => {
 
     // A caller without types can pass anything
     const notBytes = '0'.repeat(32) as unknown as Uint8Array
-    const err = await rejection(keygen(notBytes))
+    const err = await rejection(create(notBytes))
     t.ok(err instanceof HpkeError, 'a string rejects with an HpkeError')
     t.equal((err as HpkeError).code, 'ERR_INVALID_KEYPAIR',
         'a string has the right code')
 })
 
 test('an HpkeError is an Error with a name and a code', async t => {
-    const err = await rejection(keygen(new Uint8Array(1)))
+    const err = await rejection(create(new Uint8Array(1)))
 
     t.ok(err instanceof Error, 'is an Error')
     t.equal((err as HpkeError).name, 'HpkeError', 'has its own name')
     t.equal((err as HpkeError).code, 'ERR_INVALID_KEYPAIR', 'has a code')
 })
 
-test('create makes a 256-bit key and its wrapped key', async t => {
-    const { publicKey } = await keygen()
-    const { wrapped, key } = await create(publicKey)
+test('createAES makes a 256-bit key and its wrapped key', async t => {
+    const { publicKey } = await create()
+    const { wrapped, key } = await createAES(publicKey)
 
     t.ok(wrapped instanceof Uint8Array, 'the wrapped key is a Uint8Array')
     t.equal(wrapped.length, 1168, 'the wrapped key is 1168 bytes')
@@ -135,9 +135,9 @@ test('create makes a 256-bit key and its wrapped key', async t => {
         'the key is a 256-bit AES-GCM key')
 })
 
-test('create makes a 128-bit key when asked', async t => {
-    const { publicKey } = await keygen()
-    const { wrapped, key } = await create(publicKey, { size: 128 })
+test('createAES makes a 128-bit key when asked', async t => {
+    const { publicKey } = await create()
+    const { wrapped, key } = await createAES(publicKey, { size: 128 })
 
     t.equal(wrapped.length, 1152, 'the wrapped key is 1152 bytes')
     t.deepEqual(key.algorithm as AesKeyAlgorithm,
@@ -145,18 +145,18 @@ test('create makes a 128-bit key when asked', async t => {
         'the key is a 128-bit AES-GCM key')
 })
 
-test('create gives a different wrapped key each time', async t => {
-    const { publicKey } = await keygen()
-    const first = await create(publicKey)
-    const second = await create(publicKey)
+test('createAES gives a different wrapped key each time', async t => {
+    const { publicKey } = await create()
+    const first = await createAES(publicKey)
+    const second = await createAES(publicKey)
 
     t.notDeepEqual(first.wrapped, second.wrapped,
         'the wrapped keys are different')
 })
 
-test('open returns the key that create made', async t => {
-    const keypair = await keygen()
-    const { wrapped, key } = await create(keypair)
+test('open returns the key that createAES made', async t => {
+    const keypair = await create()
+    const { wrapped, key } = await createAES(keypair)
     const opened = await open(keypair, wrapped)
 
     t.equal(opened.algorithm.name, 'AES-GCM', 'it is an AES-GCM key')
@@ -167,10 +167,10 @@ test('open returns the key that create made', async t => {
 })
 
 test('open.raw returns the key bytes', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const size of [128, 256] as const) {
-        const { wrapped, key } = await create(keypair, { size })
+        const { wrapped, key } = await createAES(keypair, { size })
         const bytes = await open.raw(keypair, wrapped)
         t.ok(bytes instanceof Uint8Array, 'it is a Uint8Array')
         t.equal(bytes.length, size / 8, `a ${size}-bit key has that length`)
@@ -188,7 +188,7 @@ test('open.raw returns the key bytes', async t => {
 })
 
 test('every recipient form opens with every keypair form', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const recipients = {
         'public key bytes': keypair.publicKey,
         'a keypair': keypair,
@@ -201,7 +201,7 @@ test('every recipient form opens with every keypair form', async t => {
     }
 
     for (const [to, recipient] of Object.entries(recipients)) {
-        const { wrapped, key } = await create(recipient)
+        const { wrapped, key } = await createAES(recipient)
         for (const [by, opener] of Object.entries(openers)) {
             t.ok(await areSameKey(key, await open(opener, wrapped)),
                 `created for ${to}, opened by ${by}`)
@@ -210,10 +210,10 @@ test('every recipient form opens with every keypair form', async t => {
 })
 
 test('a wrapped key opens only with the info it was made with', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const info = new TextEncoder().encode('one purpose')
     const other = new TextEncoder().encode('another purpose')
-    const { wrapped, key } = await create(keypair, { info })
+    const { wrapped, key } = await createAES(keypair, { info })
 
     t.ok(await areSameKey(key, await open(keypair, wrapped, { info })),
         'the same info opens it')
@@ -224,14 +224,14 @@ test('a wrapped key opens only with the info it was made with', async t => {
             keypair, wrapped, opts)
     }
 
-    const plain = await create(keypair)
+    const plain = await createAES(keypair)
     await failsToOpen(t, 'an info it was not made with',
         'ERR_DECRYPT_FAILED', keypair, plain.wrapped, { info })
 })
 
 test('an info that is not a Uint8Array is rejected', async t => {
-    const keypair = await keygen()
-    const { wrapped } = await create(keypair)
+    const keypair = await create()
+    const { wrapped } = await createAES(keypair)
     const encrypted = await encrypt(keypair, 'hello')
     const encoded = await encrypt.asString(keypair, 'hello')
     const aesKey = new Uint8Array(32)
@@ -247,7 +247,7 @@ test('an info that is not a Uint8Array is rejected', async t => {
     for (const [label, value] of Object.entries(infos)) {
         const opts = { info: value as unknown as Uint8Array }
         const calls = {
-            create: () => create(keypair, opts),
+            createAES: () => createAES(keypair, opts),
             open: () => open(keypair, wrapped, opts),
             'open.raw': () => open.raw(keypair, wrapped, opts),
             encrypt: () => encrypt(keypair, 'hello', undefined, opts),
@@ -274,14 +274,14 @@ test('an info that is not a Uint8Array is rejected', async t => {
 })
 
 test('a different keypair does not open a wrapped key', async t => {
-    const { wrapped } = await create(await keygen())
+    const { wrapped } = await createAES(await create())
     await failsToOpen(t, 'a different keypair', 'ERR_DECRYPT_FAILED',
-        await keygen(), wrapped)
+        await create(), wrapped)
 })
 
 test('a wrapped key with a flipped byte does not open', async t => {
-    const keypair = await keygen()
-    const { wrapped } = await create(keypair)
+    const keypair = await create()
+    const { wrapped } = await createAES(keypair)
     const positions = {
         'the ML-KEM part': 0,
         'the X25519 part': 1100,
@@ -299,8 +299,8 @@ test('a wrapped key with a flipped byte does not open', async t => {
 })
 
 test('a wrapped key that is too short is malformed', async t => {
-    const keypair = await keygen()
-    const { wrapped } = await create(keypair)
+    const keypair = await create()
+    const { wrapped } = await createAES(keypair)
 
     // An encapsulation and a tag are 1136 bytes
     for (const length of [0, 1, 1120, 1135]) {
@@ -314,12 +314,12 @@ test('a wrapped key that is too short is malformed', async t => {
         keypair, 'a'.repeat(1168) as unknown as Uint8Array)
 })
 
-test('create rejects any other key size', async t => {
-    const { publicKey } = await keygen()
+test('createAES rejects any other key size', async t => {
+    const { publicKey } = await create()
 
     for (const size of [0, 64, 192, 512, '256', null]) {
         const err = await rejection(
-            create(publicKey, { size: size as unknown as 256 })
+            createAES(publicKey, { size: size as unknown as 256 })
         )
         t.equal(codeOf(err), 'ERR_INVALID_KEYSIZE',
             `${JSON.stringify(size)} has the right code`)
@@ -327,14 +327,14 @@ test('create rejects any other key size', async t => {
 })
 
 test('keys are extractable only when asked', async t => {
-    const keypair = await keygen()
-    const { wrapped, key } = await create(keypair)
-    const extractable = await create(keypair, { extractable: true })
+    const keypair = await create()
+    const { wrapped, key } = await createAES(keypair)
+    const extractable = await createAES(keypair, { extractable: true })
 
-    t.equal(key.extractable, false, 'not by default from create')
+    t.equal(key.extractable, false, 'not by default from createAES')
     t.equal((await open(keypair, wrapped)).extractable, false,
         'not by default from open')
-    t.equal(extractable.key.extractable, true, 'when asked of create')
+    t.equal(extractable.key.extractable, true, 'when asked of createAES')
     t.equal(
         (await open(keypair, wrapped, { extractable: true })).extractable,
         true,
@@ -347,8 +347,8 @@ test('keys are extractable only when asked', async t => {
         'the exported bytes are the wrapped ones')
 })
 
-test('create rejects public key bytes of the wrong length', async t => {
-    const { publicKey } = await keygen()
+test('createAES rejects public key bytes of the wrong length', async t => {
+    const { publicKey } = await create()
     const lengths = {
         'no bytes': new Uint8Array(0),
         'a secret key': new Uint8Array(32),
@@ -363,8 +363,8 @@ test('create rejects public key bytes of the wrong length', async t => {
     }
 })
 
-test('create rejects a recipient of an unknown form', async t => {
-    const { publicKey, secretKey } = await keygen()
+test('createAES rejects a recipient of an unknown form', async t => {
+    const { publicKey, secretKey } = await create()
     const recipients = {
         'a number': 1216,
         null: null,
@@ -382,16 +382,16 @@ test('create rejects a recipient of an unknown form', async t => {
     }
 })
 
-test('create rejects a low-order X25519 public key', async t => {
-    const { publicKey } = await keygen()
+test('createAES rejects a low-order X25519 public key', async t => {
+    const { publicKey } = await create()
     // The X25519 half is the last 32 bytes
     const err = await failsToCreate(t, 'an all zero X25519 half',
         publicKey.slice().fill(0, 1184))
     t.ok((err as Error).cause, 'the original error is the cause')
 })
 
-test('create rejects an invalid ML-KEM public key', async t => {
-    const { publicKey } = await keygen()
+test('createAES rejects an invalid ML-KEM public key', async t => {
+    const { publicKey } = await create()
     // Every coefficient is over the modulus, which FIPS 203 forbids
     const err = await failsToCreate(t, 'an all 0xff ML-KEM half',
         publicKey.slice().fill(0xff, 0, 1184))
@@ -399,8 +399,8 @@ test('create rejects an invalid ML-KEM public key', async t => {
 })
 
 test('open rejects a secret key that is not 32 bytes', async t => {
-    const { publicKey } = await keygen()
-    const { wrapped } = await create(publicKey)
+    const { publicKey } = await create()
+    const { wrapped } = await createAES(publicKey)
 
     for (const length of [0, 31, 33, 64]) {
         const secretKey = new Uint8Array(length)
@@ -413,8 +413,8 @@ test('open rejects a secret key that is not 32 bytes', async t => {
 })
 
 test('open rejects a keypair of an unknown form', async t => {
-    const { publicKey, secretKey } = await keygen()
-    const { wrapped } = await create(publicKey)
+    const { publicKey, secretKey } = await create()
+    const { wrapped } = await createAES(publicKey)
     const keypairs = {
         'a string': 'a'.repeat(32),
         'a number': 32,
@@ -434,10 +434,10 @@ test('open rejects a keypair of an unknown form', async t => {
 })
 
 test('a wrapped key with a low-order X25519 part does not open', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const size of [128, 256] as const) {
-        const { wrapped } = await create(keypair, { size })
+        const { wrapped } = await createAES(keypair, { size })
         // The X25519 part is the last 32 bytes of the encapsulation
         wrapped.fill(0, 1088, 1120)
         await failsToOpen(t, `an all zero X25519 part, ${size}-bit key,`,
@@ -448,7 +448,7 @@ test('a wrapped key with a low-order X25519 part does not open', async t => {
 })
 
 test('another HPKE implementation opens a wrapped key', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const recipientKey = await suite.kem.importKey(
         'raw',
         keypair.secretKey.buffer,
@@ -457,7 +457,7 @@ test('another HPKE implementation opens a wrapped key', async t => {
 
     for (const info of [undefined, new TextEncoder().encode('a purpose')]) {
         for (const size of [128, 256] as const) {
-            const { wrapped } = await create(keypair, { info, size })
+            const { wrapped } = await createAES(keypair, { info, size })
             const opened = await suite.open(
                 { recipientKey, enc: wrapped.slice(0, 1120).buffer, info },
                 wrapped.slice(1120).buffer
@@ -472,7 +472,7 @@ test('another HPKE implementation opens a wrapped key', async t => {
 })
 
 test('a wrapped key from another HPKE implementation opens', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const keyBytes = crypto.getRandomValues(new Uint8Array(32))
 
     for (const info of [undefined, new TextEncoder().encode('a purpose')]) {
@@ -485,7 +485,7 @@ test('a wrapped key from another HPKE implementation opens', async t => {
 })
 
 test('a seal that does not hold an AES key does not open', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const length of [0, 20, 24, 33]) {
         const wrapped = await sealElsewhere(keypair, new Uint8Array(length))
@@ -501,7 +501,7 @@ test('the known-answer wrapped key opens', async t => {
 })
 
 test('decrypt.asString returns the string that was encrypted', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const messages = {
         'plain text': 'hello',
         'non-ASCII text': 'na\u00efve \u65e5\u672c\u8a9e \u{1f511}',
@@ -519,7 +519,7 @@ test('decrypt.asString returns the string that was encrypted', async t => {
 })
 
 test('decrypt returns the bytes that were encrypted', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const messages = {
         'every byte value': new Uint8Array(256).map((_, i) => i),
         'an empty message': new Uint8Array(0),
@@ -539,7 +539,7 @@ test('decrypt returns the bytes that were encrypted', async t => {
 
 test('a message to any recipient form decrypts with any keypair form',
     async t => {
-        const keypair = await keygen()
+        const keypair = await create()
         const recipients = {
             'public key bytes': keypair.publicKey,
             'a keypair': keypair
@@ -559,7 +559,7 @@ test('a message to any recipient form decrypts with any keypair form',
     })
 
 test('encrypting a message twice gives different results', async t => {
-    const { publicKey } = await keygen()
+    const { publicKey } = await create()
     const first = await encrypt(publicKey, 'hello')
     const second = await encrypt(publicKey, 'hello')
 
@@ -571,7 +571,7 @@ test('encrypting a message twice gives different results', async t => {
 })
 
 test('an encrypted message has the documented length and prefix', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const length of [0, 1, 1000]) {
         const message = new Uint8Array(length)
@@ -594,7 +594,7 @@ test('an encrypted message has the documented length and prefix', async t => {
 })
 
 test('encrypt rejects any other key size', async t => {
-    const { publicKey } = await keygen()
+    const { publicKey } = await create()
 
     for (const size of [0, 64, 192, 512, '256', null]) {
         const err = await rejection(encrypt(publicKey, 'hello', undefined, {
@@ -606,7 +606,7 @@ test('encrypt rejects any other key size', async t => {
 })
 
 test('a message decrypts only with the info it was made with', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const info = new TextEncoder().encode('one purpose')
     const other = new TextEncoder().encode('another purpose')
     const encrypted = await encrypt(keypair, 'hello', undefined, { info })
@@ -624,13 +624,13 @@ test('a message decrypts only with the info it was made with', async t => {
 })
 
 test('a different keypair does not decrypt a message', async t => {
-    const encrypted = await encrypt(await keygen(), 'hello')
+    const encrypted = await encrypt(await create(), 'hello')
     await failsToDecrypt(t, 'a different keypair', 'ERR_DECRYPT_FAILED',
-        await keygen(), encrypted)
+        await create(), encrypted)
 })
 
 test('an encrypted message with a flipped byte does not decrypt', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const encrypted = await encrypt(keypair, 'hello')
     const positions = {
         'the ML-KEM part of the wrapped key': 2,
@@ -650,7 +650,7 @@ test('an encrypted message with a flipped byte does not decrypt', async t => {
 })
 
 test('an encrypted message too short for its parts is malformed', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const encrypted = await encrypt(keypair, '')
     const lengths = {
         'an empty input': 0,
@@ -677,7 +677,7 @@ test('an encrypted message too short for its parts is malformed', async t => {
 })
 
 test('encrypt rejects a message that is not text or bytes', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const messages = {
         undefined,
         null: null,
@@ -698,7 +698,7 @@ test('encrypt rejects a message that is not text or bytes', async t => {
 })
 
 test('encrypt uses a supplied CryptoKey', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const length of [16, 32]) {
         const keyBytes = new Uint8Array(length).map((_, i) => 0x40 + i)
@@ -713,7 +713,7 @@ test('encrypt uses a supplied CryptoKey', async t => {
 })
 
 test('encrypt uses supplied raw key bytes', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const length of [16, 32]) {
         const keyBytes = new Uint8Array(length).map((_, i) => 0x40 + i)
@@ -727,7 +727,7 @@ test('encrypt uses supplied raw key bytes', async t => {
 })
 
 test('a message under a supplied key keeps its info', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const info = new TextEncoder().encode('one purpose')
     const encrypted = await encrypt(keypair, 'hello', new Uint8Array(32), {
         info
@@ -740,7 +740,7 @@ test('a message under a supplied key keeps its info', async t => {
 })
 
 test('encrypt.asString uses a supplied AES key', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const keyBytes = new Uint8Array(32).map((_, i) => 0x40 + i)
     const aesKey = await importKey(keyBytes, 'AES-GCM', true, ['encrypt'])
 
@@ -756,7 +756,7 @@ test('encrypt.asString uses a supplied AES key', async t => {
 })
 
 test('encrypt ignores the size when an AES key is supplied', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const keyBytes = new Uint8Array(16)
     const aesKey = await importKey(keyBytes, 'AES-GCM', true, ['encrypt'])
 
@@ -772,8 +772,8 @@ test('encrypt ignores the size when an AES key is supplied', async t => {
 })
 
 test('a supplied CryptoKey still works for the sender', async t => {
-    const keypair = await keygen()
-    const { key } = await create(keypair, { extractable: true })
+    const keypair = await create()
+    const { key } = await createAES(keypair, { extractable: true })
     const usages = [...key.usages]
     const encrypted = await encrypt(keypair, 'hello', key)
     const opened = await open(keypair, wrappedKeyIn(encrypted))
@@ -785,7 +785,7 @@ test('a supplied CryptoKey still works for the sender', async t => {
 })
 
 test('encrypt rejects an AES key it cannot use', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const bytes = new Uint8Array(32)
     const hmac = { name: 'HMAC', hash: 'SHA-256' }
     const unusable:Record<string, unknown> = {
@@ -827,7 +827,7 @@ test('encrypt rejects an AES key it cannot use', async t => {
 })
 
 test('a message goes to a base64url string and back', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const messages = {
         'plain text': 'hello',
         'non-ASCII text': 'na\u00efve \u65e5\u672c\u8a9e \u{1f511}',
@@ -844,7 +844,7 @@ test('a message goes to a base64url string and back', async t => {
 })
 
 test('decrypt.fromString returns bytes when asked', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     // Not valid UTF-8, so going through a string would change them
     const message = new Uint8Array(256).map((_, i) => i)
     const encrypted = await encrypt.asString(keypair, message)
@@ -861,7 +861,7 @@ test('decrypt.fromString returns bytes when asked', async t => {
 })
 
 test('encrypt.asString uses the encoding it is given', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const formats = {
         hex: /^[0-9a-f]+$/,
         base64pad: /^[A-Za-z0-9+/]+=*$/,
@@ -885,7 +885,7 @@ test('encrypt.asString uses the encoding it is given', async t => {
 })
 
 test('encrypt.asString rejects an unknown encoding', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const encoding of ['nope', '', null, 5, '__proto__']) {
         const err = await rejection(encrypt.asString(
@@ -902,7 +902,7 @@ test('encrypt.asString rejects an unknown encoding', async t => {
 })
 
 test('a string decrypts only with the info it was made with', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const info = new TextEncoder().encode('one purpose')
     const other = new TextEncoder().encode('another purpose')
     const encrypted = await encrypt.asString(
@@ -924,10 +924,10 @@ test('a string decrypts only with the info it was made with', async t => {
 })
 
 test('a recipient can be a base64url string', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const recipient = { publicKey: toString(keypair.publicKey, 'base64url') }
 
-    const { wrapped, key } = await create(recipient)
+    const { wrapped, key } = await createAES(recipient)
     t.ok(await areSameKey(key, await open(keypair, wrapped)),
         'the keypair opens a wrapped key')
     t.equal(
@@ -946,7 +946,7 @@ test('a recipient can be a base64url string', async t => {
 })
 
 test('a recipient can be a string in a named encoding', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
 
     for (const encoding of ['hex', 'base64pad', 'base64url'] as const) {
         const recipient = {
@@ -954,7 +954,7 @@ test('a recipient can be a string in a named encoding', async t => {
             encoding
         }
 
-        const { wrapped, key } = await create(recipient)
+        const { wrapped, key } = await createAES(recipient)
         t.ok(await areSameKey(key, await open(keypair, wrapped)),
             `the keypair opens a wrapped key, from ${encoding}`)
         t.equal(
@@ -969,7 +969,7 @@ test('a recipient can be a string in a named encoding', async t => {
 })
 
 test('a recipient string that is not a public key is rejected', async t => {
-    const { publicKey } = await keygen()
+    const { publicKey } = await create()
     const encoded = toString(publicKey, 'base64url')
     const hex = toString(publicKey, 'hex')
     const undecodable = {
@@ -1007,7 +1007,7 @@ test('a recipient string that is not a public key is rejected', async t => {
 })
 
 test('decrypt.fromString rejects a malformed string', async t => {
-    const keypair = await keygen()
+    const keypair = await create()
     const encrypted = await encrypt.asString(keypair, 'hello')
     const undecodable = {
         'a character outside the alphabet': '!' + encrypted,
@@ -1045,9 +1045,9 @@ test('keyId gives the same id as simple-hpke', async t => {
 })
 
 test('keyId is stable for one key and differs between keys', async t => {
-    const keypair = await keygen()
-    const { key } = await create(keypair)
-    const { key: other } = await create(keypair)
+    const keypair = await create()
+    const { key } = await createAES(keypair)
+    const { key: other } = await createAES(keypair)
     const id = await keyId(key)
 
     t.equal(await keyId(key), id, 'a second call gives the same id')
@@ -1067,11 +1067,11 @@ test('keyId does not need an extractable key', async t => {
     t.equal(await keyId(key), id, 'the id is the same')
 })
 
-test('the key from open has the key id of the key from create', async t => {
-    const keypair = await keygen()
+test('the key from open has the key id of the key from createAES', async t => {
+    const keypair = await create()
 
     for (const size of [128, 256] as const) {
-        const { wrapped, key } = await create(keypair, { size })
+        const { wrapped, key } = await createAES(keypair, { size })
         t.equal(await keyId(await open(keypair, wrapped)), await keyId(key),
             `for a ${size}-bit key`)
     }
@@ -1085,19 +1085,19 @@ test('keyId rejects a key it cannot fingerprint', async t => {
 })
 
 test('verifyKeyId resolves true for the id of the key', async t => {
-    const keypair = await keygen()
-    const { wrapped, key } = await create(keypair)
+    const keypair = await create()
+    const { wrapped, key } = await createAES(keypair)
     const id = await keyId(key)
 
-    t.equal(await verifyKeyId(key, id), true, 'the key from create')
+    t.equal(await verifyKeyId(key, id), true, 'the key from createAES')
     t.equal(await verifyKeyId(await open(keypair, wrapped), id), true,
         'the key from open')
 })
 
 test('verifyKeyId resolves false for any other string', async t => {
-    const keypair = await keygen()
-    const { key } = await create(keypair)
-    const { key: other } = await create(keypair)
+    const keypair = await create()
+    const { key } = await createAES(keypair)
+    const { key: other } = await createAES(keypair)
     const id = await keyId(key)
     const first = id[0] === 'A' ? 'B' : 'A'
     const last = id.endsWith('A') ? 'E' : 'A'
@@ -1205,13 +1205,13 @@ function codeOf (err:unknown):string|undefined {
     return err instanceof HpkeError ? err.code : undefined
 }
 
-/** Check that `create` rejects the recipient, and return the error. */
+/** Check that `createAES` rejects the recipient, and return the error. */
 async function failsToCreate (
     t:Test,
     label:string,
     recipient:unknown
 ):Promise<unknown> {
-    const err = await rejection(create(recipient as Uint8Array))
+    const err = await rejection(createAES(recipient as Uint8Array))
     t.equal(codeOf(err), 'ERR_INVALID_RECIPIENT_KEY',
         `${label} is not a usable recipient`)
 

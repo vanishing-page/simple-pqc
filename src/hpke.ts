@@ -58,7 +58,7 @@ export type Recipient =
  */
 export type Opener = Uint8Array|{ secretKey:Uint8Array }
 
-export interface CreateOptions {
+export interface CreateAESOptions {
     /** The AES key size in bits. Default 256. */
     size?:128|256;
     /** Context to bind in. Opening takes the same bytes. */
@@ -68,7 +68,7 @@ export interface CreateOptions {
 }
 
 export interface OpenRawOptions {
-    /** The same bytes that were given to `create`. */
+    /** The same bytes that were given to `createAES`. */
     info?:Uint8Array;
 }
 
@@ -111,7 +111,7 @@ export interface FromStringOptions extends DecryptOptions {
  * be a password. Random by default.
  * @throws {HpkeError} `ERR_INVALID_KEYPAIR` if the seed is not 32 bytes.
  */
-export async function keygen (seed?:Uint8Array):Promise<Keypair> {
+export async function create (seed?:Uint8Array):Promise<Keypair> {
     if (seed !== undefined && !isSeed(seed)) {
         throw new HpkeError(
             'ERR_INVALID_KEYPAIR',
@@ -130,9 +130,9 @@ export async function keygen (seed?:Uint8Array):Promise<Keypair> {
  * not a usable public key, `ERR_INVALID_KEYSIZE` if `size` is neither
  * 128 nor 256, `ERR_INVALID_ARGUMENT` if `info` is not a `Uint8Array`.
  */
-export async function create (
+export async function createAES (
     recipient:Recipient,
-    opts:CreateOptions = {}
+    opts:CreateAESOptions = {}
 ):Promise<{ wrapped:Uint8Array<ArrayBuffer>; key:CryptoKey }> {
     const { size = 256, info, extractable = false } = opts
     if (size !== 128 && size !== 256) {
@@ -204,7 +204,7 @@ export async function encrypt (
     const plaintext = plaintextOf(message)
     const { size, info } = opts
     const { wrapped, key } = aesKey === undefined ?
-        await create(recipient, { size, info }) :
+        await createAES(recipient, { size, info }) :
         await wrapSupplied(recipient, aesKey, info)
     const iv = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH))
     let sealed:Uint8Array

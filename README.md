@@ -1,4 +1,5 @@
 # simple-pqc
+
 [![tests](https://img.shields.io/github/actions/workflow/status/vanishing-page/simple-pqc/nodejs.yml?style=flat-square)](https://github.com/vanishing-page/simple-pqc/actions/workflows/nodejs.yml)
 [![types](https://img.shields.io/npm/types/@vanishing.page/simple-pqc?style=flat-square)](README.md)
 [![module](https://img.shields.io/badge/module-ESM%2FCJS-blue?style=flat-square)](README.md)
@@ -12,14 +13,12 @@
 Simple post-quantum cryptography for browsers and Node. Encrypt a
 message, or a symmetric key, to someone's public key.
 
-This is [HPKE](https://www.rfc-editor.org/rfc/rfc9180) with a PQ/T hybrid
-KEM. It stays secure as long as either ML-KEM-768 or X25519 is unbroken.
-There is one fixed suite, so any two installs can read each other's
-output: X-Wing (also called MLKEM768-X25519, `0x647A`), HKDF-SHA256, and
-AES-256-GCM, in base mode. It follows
+This is [HPKE](https://www.rfc-editor.org/rfc/rfc9180) with a PQ / traditional
+hybrid KEM. This uses X-Wing (also called MLKEM768-X25519, `0x647A`),
+HKDF-SHA256, and AES-256-GCM in base mode. It follows
 [draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/).
 
-Read [the limits](#limits) before you use it.
+Read [the notes](#note) and [prerequisites](#prerequisites) before you use it.
 
 <details><summary><h2>Contents</h2></summary>
 
@@ -28,12 +27,13 @@ Read [the limits](#limits) before you use it.
 - [Install](#install)
 - [Example](#example)
   * [Wrap a key](#wrap-a-key)
-- [Limits](#limits)
+- [Prerequisites](#prerequisites)
+- [Note](#note)
 - [API](#api)
-  * [keygen](#keygen)
+  * [create](#create)
   * [encrypt](#encrypt)
   * [decrypt](#decrypt)
-  * [create](#create)
+  * [createAES](#createaes)
   * [open](#open)
   * [info](#info)
   * [keyId](#keyid)
@@ -58,17 +58,16 @@ npm i -S @vanishing.page/simple-pqc
 
 ## Example
 
-The recipient makes a keypair once, and stores it. Anyone who has the
-public key can encrypt to it. Only the secret key can decrypt the result.
+The recipient makes a keypair once, and saves it somehow.
 
 ```js
 import {
-    keygen,
+    create,
     encrypt,
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
+const keypair = await create()
 
 // The sender only needs the public key
 const encrypted = await encrypt.asString(keypair.publicKey, 'hello')
@@ -77,31 +76,44 @@ const text = await decrypt.fromString(keypair, encrypted)
 // => 'hello'
 ```
 
-Everything is exported from the `hpke` subpath. The root of the package
-exports nothing.
-
 ### Wrap a key
 
-Use `create` and `open` when you want an AES key to encrypt with
-yourself. `create` makes the key, and wraps it to the recipient.
+Use `createAES` and `open` when you want an AES key to encrypt to
+yourself. `createAES` makes the key, and wraps it to the recipient.
 
 ```js
 import {
-    keygen,
     create,
+    createAES,
     open
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
+const keypair = await create()
 
 // The sender encrypts with `key`, and sends `wrapped`
-const { wrapped, key } = await create(keypair.publicKey)
+const { wrapped, key } = await createAES(keypair.publicKey)
 
 // The recipient gets the same key back
 const sameKey = await open(keypair, wrapped)
 ```
 
-## Limits
+---
+
+## Prerequisites
+
+Each recipient needs a keypair, which can be created with [create](#create)
+function. It is one X-Wing keypair. It includes an ML-KEM-768 keypair and an
+X25519 keypair. Both are derived from the same 32-byte seed,
+so there is no separate ML-KEM-768 secret to make or to store.
+
+A sender does not need a keypair, only the recipient's 1216-byte public key.
+This package does not store a secret key, and it does not have any provisions
+for transferring a public key to the sender.
+
+
+---
+
+## Note
 
 - **The secret key is extractable bytes.** It is not a non-extractable
   `CryptoKey`, so any code that can read it can copy it. You decide how
@@ -123,30 +135,35 @@ If the draft changes the KEM, following it will be a breaking release.
 
 Every function is async.
 
-### keygen
+### create
 
 ```ts
-function keygen (seed?:Uint8Array):Promise<Keypair>
+async function create (seed?:Uint8Array):Promise<Keypair>
 ```
 
 Returns `{ publicKey, secretKey }`, both `Uint8Array`. The public key is
 1216 bytes. The secret key is a 32-byte seed that the whole keypair is
 derived from, so it is the only part you have to store.
 
-```js
-import { keygen } from '@vanishing.page/simple-pqc/hpke'
+The keypair is
+[X-Wing](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/):
+an ML-KEM-768 keypair and an X25519 keypair. `SHAKE256` expands the seed
+into both secret keys. The public key is the ML-KEM-768 key (1184 bytes)
+followed by the X25519 key (32 bytes).
 
-const keypair = await keygen()
+```js
+import { create } from '@vanishing.page/simple-pqc/hpke'
+
+const keypair = await create()
 
 // The same seed always gives the same keypair
-const restored = await keygen(keypair.secretKey)
+const restored = await create(keypair.secretKey)
 ```
 
-A seed must be 32 bytes that are random or that come out of a KDF.
-`keygen` does not stretch a password, so never pass one in. The seed is
-used as the secret key as it stands. It is not the `ikm` of HPKE
-`DeriveKeyPair`, so another library's `deriveKeyPair` gives a different
-keypair for the same bytes.
+A seed **must be 32 bytes** that are random or that come out of a KDF.
+`create` does not stretch a password, so never pass one in.
+It is not the `ikm` of HPKE `DeriveKeyPair`, so another library's
+`deriveKeyPair` gives a different keypair for the same bytes.
 
 ### encrypt
 
@@ -159,9 +176,94 @@ function encrypt (
 ):Promise<Uint8Array>
 ```
 
-Returns an encrypted message, which carries its own wrapped key. A string
-is encrypted as UTF-8. `size` is the AES key size in bits, and defaults to
-256.
+Returns an encrypted message, concatenated with its wrapped key. A string
+is encrypted as UTF-8. `size` is the AES key size in bits. It defaults to
+`256`.
+
+The message is a `Uint8Array`, created from these parts, concatenated in this
+order, with nothing between them:
+
+| Part | Bytes | Contents |
+| --- | --- | --- |
+| Length | 2 | The length of the wrapped key, as a big-endian unsigned integer: 1168 for a 256-bit AES key, 1152 for a 128-bit key. |
+| Encapsulation | 1120 | The X-Wing [encapsulation](#encapsulation): an ML-KEM-768 ciphertext (1088 bytes), then an ephemeral X25519 public key (32 bytes). |
+| Sealed AES key | 48 or 32 | The AES key (32 or 16 bytes), encrypted with AES-256-GCM under the wrapping key, then its 16-byte tag. |
+| IV | 12 | The random IV for the message. |
+| Ciphertext | Same as the plaintext | The plaintext, encrypted with the AES key in AES-GCM. |
+| Tag | 16 | The AES-GCM tag of the ciphertext. |
+
+The encapsulation and the sealed AES key together are the wrapped key. It
+has the same format as the `wrapped` value that [`.createAES`](#createaes) returns.
+If you slice those bytes out of a message and pass them to [open](#open),
+you get the AES key that encrypted the message.
+
+There are two keys -- both AES (symmetrical) -- one for encrypting the message,
+and one for wrapping the message key. Both are symmetric AES-GCM keys.
+The wrapping key is always 256 bits, regardless of what `size` is, and it is
+used once, to seal the AES message key. The wrapping key is never sent with the
+message; it is derived by the sender and the recipient. The sender derives
+it like this:
+
+1. Encapsulate to the recipient's ML-KEM-768 public key. This gives the
+   ML-KEM-768 ciphertext, and a first secret.
+2. Make a new X25519 keypair for this message only. Its public key is the
+   ephemeral X25519 public key. Diffie-Hellman between its secret key and
+   the recipient's X25519 public key gives a second secret. The ephemeral
+   secret key is not kept.
+3. Hash both secrets, the ephemeral public key, the recipient's X25519
+   public key and a fixed label with SHA3-256. This gives the 32-byte
+   X-Wing shared secret.
+4. Run the HPKE key schedule, which is HKDF-SHA256, on the shared secret
+   and [info](#info). This gives the 32-byte wrapping key and a 12-byte
+   nonce, which seal the AES key.
+
+The recipient gets the same two secrets from the other side. Their
+ML-KEM-768 secret key decapsulates the ML-KEM-768 ciphertext. Their X25519
+secret key does Diffie-Hellman with the ephemeral public key. Steps 3 and
+4 then give the same wrapping key and nonce, which open the AES key.
+
+The nonce that seals the AES key is derived, so it is not in the message.
+Neither AES-GCM step has additional data.
+
+The whole message is 1198 bytes longer than the plaintext for a 256-bit
+AES key, and 1182 bytes longer for a 128-bit key.
+
+#### `encapsulation`
+
+The `encapsulation` has two parts, one for each half of X-Wing.
+
+**The ML-KEM-768 ciphertext** is 1088 bytes. `ML-KEM` is a key encapsulation
+mechanism (KEM), standardized in
+[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
+
+A KEM does not encrypt data. Instead, the sender picks 32 random bytes,
+and encrypts them to the recipient's ML-KEM-768 public key. The result is
+the ciphertext.
+
+A hash of those random bytes and of the public key is the first secret.
+The recipient's ML-KEM-768 secret key decrypts the ciphertext,
+which gives them the same random bytes, and so the same secret.
+The random bytes are new for every message, and are used for nothing else.
+
+**The ephemeral X25519 public key** is 32 bytes. It does the same job for
+the X25519 half. The sender makes a new X25519 keypair for this message,
+and sends its public key. Diffie-Hellman gives both sides the second
+secret.
+
+Neither secret is used as a key. Both are hashed into the X-Wing shared
+secret, and the wrapping key is derived from that.
+
+ML-KEM-768 is the post-quantum half. A large enough quantum computer
+could break X25519, and someone can record a message today to decrypt
+when such a computer exists. ML-KEM is built on a lattice problem that no
+known quantum algorithm solves. `768` is the middle of its three sizes,
+with security comparable to AES-192, and it is the size that X-Wing is
+defined with.
+
+X25519 is still there because ML-KEM is much newer, and has had less
+study. The wrapping key stays secret as long as either one is unbroken.
+
+
 
 #### encrypt.asString
 
@@ -169,9 +271,9 @@ Takes the same arguments, and returns a string. It has one more option,
 `encoding`, which defaults to `base64url`.
 
 ```js
-import { keygen, encrypt } from '@vanishing.page/simple-pqc/hpke'
+import { create, encrypt } from '@vanishing.page/simple-pqc/hpke'
 
-const { publicKey } = await keygen()
+const { publicKey } = await create()
 const hex = await encrypt.asString(publicKey, 'hello', undefined, {
     encoding: 'hex'
 })
@@ -186,16 +288,16 @@ then ignored.
 
 ```js
 import {
-    keygen,
     create,
+    createAES,
     encrypt,
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
-const alice = await keygen()
-const bob = await keygen()
+const alice = await create()
+const bob = await create()
 
-const { key } = await create(alice, { extractable: true })
+const { key } = await createAES(alice, { extractable: true })
 const toAlice = await encrypt(alice, 'hello Alice', key)
 const toBob = await encrypt(bob, 'hello Bob', key)
 
@@ -233,12 +335,12 @@ string. Set the `buffer` option to get bytes.
 
 ```js
 import {
-    keygen,
+    create,
     encrypt,
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
+const keypair = await create()
 const message = new Uint8Array([1, 2, 3])
 const encrypted = await encrypt.asString(keypair, message)
 
@@ -247,10 +349,10 @@ const bytes = await decrypt.fromString(keypair, encrypted, {
 })
 ```
 
-### create
+### createAES
 
 ```ts
-function create (
+function createAES (
     recipient:Recipient,
     opts?:{ size?:128|256; info?:Uint8Array; extractable?:boolean }
 ):Promise<{ wrapped:Uint8Array; key:CryptoKey }>
@@ -278,13 +380,13 @@ Returns the bytes of the key. It takes the `info` option only.
 
 ```js
 import {
-    keygen,
     create,
+    createAES,
     open
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
-const { wrapped } = await create(keypair, { size: 128 })
+const keypair = await create()
+const { wrapped } = await createAES(keypair, { size: 128 })
 const keyBytes = await open.raw(keypair, wrapped)
 // => 16 bytes
 ```
@@ -298,12 +400,12 @@ is not sent. Opening fails unless it is given the same bytes. It must be a
 
 ```js
 import {
-    keygen,
+    create,
     encrypt,
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
+const keypair = await create()
 const info = new TextEncoder().encode('my-app/direct-message')
 
 const encrypted = await encrypt(keypair, 'hello', undefined, { info })
@@ -331,15 +433,15 @@ resolve `false`, for a key that cannot have an id.
 
 ```js
 import {
-    keygen,
     create,
+    createAES,
     open,
     keyId,
     verifyKeyId
 } from '@vanishing.page/simple-pqc/hpke'
 
-const keypair = await keygen()
-const { wrapped, key } = await create(keypair)
+const keypair = await create()
+const { wrapped, key } = await createAES(keypair)
 const id = await keyId(key)
 
 const opened = await open(keypair, wrapped)
@@ -366,12 +468,12 @@ exported.
 
 ```js
 import {
-    keygen,
+    create,
     encrypt,
     decrypt
 } from '@vanishing.page/simple-pqc/hpke'
 
-const { publicKey, secretKey } = await keygen()
+const { publicKey, secretKey } = await create()
 const hex = Array.from(publicKey, byte => {
     return byte.toString(16).padStart(2, '0')
 }).join('')
@@ -392,7 +494,8 @@ then the encrypted AES key and a 16-byte tag. That is 1168 bytes for a
 
 An encrypted message is the length of the wrapped key as 2 big-endian
 bytes, the wrapped key, a 12-byte IV, then the AES-GCM ciphertext and its
-16-byte tag.
+16-byte tag. See [encrypt](#encrypt) for the size and contents of each
+part.
 
 ## Errors
 
@@ -401,16 +504,16 @@ another error was the reason, it is on `cause`.
 
 ```js
 import {
-    keygen,
+    create,
     encrypt,
     decrypt,
     HpkeError
 } from '@vanishing.page/simple-pqc/hpke'
 
-const encrypted = await encrypt(await keygen(), 'hello')
+const encrypted = await encrypt(await create(), 'hello')
 
 try {
-    await decrypt(await keygen(), encrypted)
+    await decrypt(await create(), encrypted)
 } catch (err) {
     if (!(err instanceof HpkeError)) throw err
     console.log(err.code)
@@ -421,7 +524,7 @@ try {
 | Code | Meaning |
 | --- | --- |
 | `ERR_INVALID_RECIPIENT_KEY` | The recipient is not a usable public key. |
-| `ERR_INVALID_KEYPAIR` | The secret key, or the seed given to `keygen`, is not 32 bytes. |
+| `ERR_INVALID_KEYPAIR` | The secret key, or the seed given to `create`, is not 32 bytes. |
 | `ERR_MALFORMED_WRAPPED_KEY` | The wrapped key is too short to be one. |
 | `ERR_MALFORMED_MESSAGE` | The encrypted message is too short for its parts, or the string is not valid `base64url`. |
 | `ERR_INVALID_KEYSIZE` | `size` is neither 128 nor 256. |
@@ -437,7 +540,7 @@ This exposes ESM and common JS via the
 ### ESM
 
 ```js
-import { keygen } from '@vanishing.page/simple-pqc/hpke'
+import { create } from '@vanishing.page/simple-pqc/hpke'
 ```
 
 ### Common JS
@@ -446,7 +549,7 @@ This needs a version of Node that can `require` an ES module, because the
 dependencies are ESM only. In the Node 22 line that is 22.12 or later.
 
 ```js
-const { keygen } = require('@vanishing.page/simple-pqc/hpke')
+const { create } = require('@vanishing.page/simple-pqc/hpke')
 ```
 
 ### pre-built JS
@@ -465,9 +568,9 @@ cp ./node_modules/@vanishing.page/simple-pqc/dist/hpke.min.js ./public
 
 ```html
 <script type="module">
-    import { keygen, encrypt, decrypt } from './hpke.min.js'
+    import { create, encrypt, decrypt } from './hpke.min.js'
 
-    const keypair = await keygen()
+    const keypair = await create()
     const encrypted = await encrypt(keypair, 'hello')
     console.log(await decrypt.asString(keypair, encrypted))
 </script>
