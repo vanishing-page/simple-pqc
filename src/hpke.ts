@@ -43,7 +43,7 @@ export interface EncodedPublicKey {
 
 /**
  * Who to encrypt to: the 1216 public key bytes, or any object that has
- * them as `publicKey`, such as a keypair. The public key can also be a
+ * them as `.publicKey`, such as a keypair. The public key can also be a
  * string, in the `encoding` given, or in `base64url` if there is none.
  * No other field is read.
  */
@@ -53,8 +53,8 @@ export type Recipient =
     |EncodedPublicKey
 
 /**
- * What opens a wrapped key: the 32-byte seed, or any object that has it
- * as `secretKey`, such as a keypair. No other field is read.
+ * The 32-byte seed, or any object that has it as `secretKey`,
+ * such as a keypair. No other field is read.
  */
 export type Opener = Uint8Array|{ secretKey:Uint8Array }
 
@@ -104,14 +104,14 @@ export interface FromStringOptions extends DecryptOptions {
 }
 
 /**
- * Create a keypair for a recipient.
+ * Create a new xwing keypair.
  *
- * @param seed 32 bytes that are random or came out of a KDF. It is used
+ * @param {Uint8Array|undefined} seed 32 bytes that are random or came out of a KDF. It is used
  * as the secret key as it stands, and is not stretched, so it must not
  * be a password. Random by default.
  * @throws {HpkeError} `ERR_INVALID_KEYPAIR` if the seed is not 32 bytes.
  */
-export async function create (seed?:Uint8Array):Promise<Keypair> {
+export function create (seed?:Uint8Array):Keypair {
     if (seed !== undefined && !isSeed(seed)) {
         throw new HpkeError(
             'ERR_INVALID_KEYPAIR',
@@ -119,8 +119,7 @@ export async function create (seed?:Uint8Array):Promise<Keypair> {
         )
     }
 
-    const { publicKey, secretKey } = xwing.keygen(seed)
-    return { publicKey, secretKey }
+    return xwing.keygen(seed)
 }
 
 /**
